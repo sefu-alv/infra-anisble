@@ -1,0 +1,67 @@
+- name: Install Docker 
+  hosts: all
+  become: true
+
+  vars:
+    docker_distro: "{{ ansible_facts['distribution'] | lower }}"
+    docker_arch: "{{ 'arm64' if ansible_facts['architecture'] == 'aarch64' else 'amd64' }}"
+    docker_user: "{{ ansible_user }}"
+
+  tasks:
+    #-----packages-----
+    - name: Install prereq packages
+      ansible.builtin.apt:
+        name: 
+          - ca-certificates
+          - curl
+        state: present
+        update_cache: true
+
+    - name: Create directory for docker gpg key 
+      ansible.builtin.file:
+        path: /etc/apt/keyrings
+        state: directory
+        mode: "0755"
+      
+    - name: Download Docker gpg key
+      ansible.builtin.get_url:
+        url: "https://download.docker.com/linux/{{ docker_distro }}/gpg"
+        dest: /etc/apt/keyrings/docker.asc
+        mode: "0644"
+        force: false
+
+    - name: Add Docker official APT repository
+      ansible.builtin.deb822_repository:
+        name: docker
+        types: deb
+        uris: "https://download.docker.com/linux/{{ docker_distro }}"
+        suites: "{{ ansible_facts['distribution_release'] }}"
+        components: stable
+        architectures: "{{ docker_arch }}"
+        signed_by: /etc/apt/keyrings/docker.asc
+        state: present
+        enabled: true
+
+    - name: Install Docker 
+      ansible.builtin.apt:
+        name: 
+          - docker-ce
+          - docker-ce-cli
+          - containerd.io
+          - docker-buildx-plugin
+          - docker-compose-plugin
+        state: present
+        update_cache: true
+      
+    - name: Make sure service starts and is enabled
+      ansible.builtin.systemd_service:
+        name: docker
+        state: started
+        enabled: true
+
+    - name: Add user to docker group
+      ansible.builtin.user:
+        name: "{{ docker_user }}"
+        groups: docker
+        append: true
+

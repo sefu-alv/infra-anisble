@@ -1,63 +1,9 @@
-- name: Set up dev environment
-  hosts: dev
-  become: true
-
-  vars:
-    docker_distro: "{{ ansible_distribution | lower }}"
-    docker_arch: "{{ 'arm64' if ansible_architecture == 'aarch64' else 'amd64' }}"
-    docker_user: "{{ ansible_user }}"
-
-  tasks:
-    #-----packages-----
-    - name: Install prereq packages
-    ansible.builtin.apt:
-      name: 
-        - ca-certificates
-        - curl
-      state: present
-      update_cache: true
-
-    - name: Create directory for docker gpg key 
-      ansible.builtin.file:
-        path: /etc/apt/keyrings
-        state: directory
-        mode: "0755"
-    
-    - name: Download Docker gpg key
-      ansible.builtin.get_url:
-        url: "https://download.docker.com/linux/{{ docker_distro }}/gpg"
-        dest: /etc/apt/keyrings/docker.asc
-        mode: "0644"
-        force: false
-
-    - name: Add Docker official APT repository
-      ansible.builtin.apt_repository:
-        repo: >-
-          deb [arch={{ docker_arch }} signed-by=/etc/apt/keyrings/docker.asc]
-          https://docker.com{{ docker_distro }}
-          {{ ansible_distribution_release }} stable
-        filename: docker
-        state: present
-    - name: Install Docker 
-      ansible.builtin.apt:
-        name: 
-          - docker-ce
-          - docker-ce-cli
-          - containerd.io
-          - docker-buildx-plugin
-          - docker-compose-plugin
-        state: present
-        update_cache: true
-    
-    - name: Make sure service starts and is enabled
-      ansible.builtin.systemd_service:
-        name: docker
-        state: started
-        enabled: true
-
-    - name: Add user to docker group
-      ansible.builtinuser:
-        name: "{{ docker_user }}"
-        groups: docker
-        append: true
-
+all:
+  children:
+    dev:
+      hosts:
+        dev-server:
+          ansible_host: "{{ lookup('ansible.builtin.env', 'DEV_HOST_IP') }}"
+          ansible_user: "{{ lookup('ansible.builtin.env', 'DEV_SSH_USER') }}"
+          ansible_ssh_private_key_file: "{{ lookup('ansible.builtin.env', 'DEV_SSH_KEY') }}"
+          ansible_port: "{{ lookup('ansible.builtin.env', 'DEV_PORT') }}"
