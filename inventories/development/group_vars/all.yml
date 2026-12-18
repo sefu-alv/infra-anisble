@@ -1,2 +1,5 @@
 ---
 devlopment_environment: development
+host_distro: "{{ ansible_facts['distribution'] | lower }}"
+host_arch: "{{ 'arm64' if ansible_facts['architecture'] == 'aarch64' else 'amd64' }}"
+deploy_user: "{{ ansible_user }}"
