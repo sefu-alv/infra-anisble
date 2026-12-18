@@ -4,14 +4,6 @@
 
   tasks:
     #-----packages-----
-    - name: Install prereq packages
-      ansible.builtin.apt:
-        name: 
-          - ca-certificates
-          - curl
-        state: present
-        update_cache: true
-
     - name: Create directory for docker gpg key 
       ansible.builtin.file:
         path: /etc/apt/keyrings
