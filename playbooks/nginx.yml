@@ -1,5 +1,33 @@
 - name: Install nginx
-  host: all
+  hosts: all
   become: true
 
   tasks:
+    - name: Create directory for nginx gpg key
+      ansible.builtin.file:
+        path: /etc/apt/keyrings
+        state: directory
+        mode: "0755"
+
+    - name: Download nginx gpg key
+      ansible.builtin.get_url:
+        url: "https://nginx.org/keys/nginx_signing.key"
+        dest: /etc/apt/keyrings/nginx.asc
+        mode: "0644"
+        force: false
+    
+    - name: Add nginx official APT repo
+      ansible.builtin.deb822_repository:
+        name: nginx
+        types: deb
+        uris: "https://nginx.org/packages/{{ host_distro }}"
+        components: stable
+        suites: "{{ ansible_facts['distribution_release'] }}"
+        signed_by: /etc/apt/keyrings/nginx.asc
+        enabled:  true
+
+    - name: Install nginx
+      ansible.builtin.apt:
+        name: nginx
+        state: present
+        update_cache: true
