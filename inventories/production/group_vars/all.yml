@@ -3,3 +3,10 @@ production_environment: production
 host_distro: "{{ ansible_facts['distribution'] | lower }}"
 host_arch: "{{ 'arm64' if ansible_facts['architecture'] == 'aarch64' else 'amd64' }}"
 deploy_user: "{{ ansible_user }}"
+hardening_unwanted_packages:
+  - cups
+  - cups-browsed
+  - avahi-daemon
+  - bluez
+  - modemmanager
+  - telnetd
