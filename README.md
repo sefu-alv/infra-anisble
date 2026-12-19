@@ -1,94 +1,106 @@
 # Infrastructure Automation
 
-An Ansible-based infrastructure automation project for provisioning, configuring, and managing self-hosted Ubuntu servers across development and production environments.
+Use Ansible to prepare an Ubuntu server, harden SSH, and install Docker and NGINX.
+Run commands from the repository root. [ansible.cfg](ansible.cfg) selects the
+[development inventory](inventories/development/host.yml) by default. Its
+`dev` group contains one host, `dev-server`.
 
-## Project Structure
+## Configure development access
 
-```text
-.
-├── ansible.cfg
-├── .envrc
-├── inventories/
-│   ├── development/
-│   │   ├── group_vars/
-│   │   │   └── all.yml
-│   │   └── host.yml
-│   └── production/
-│       └── host.yml
-├── playbooks/
-│   ├── caddy.yml
-│   ├── docker.yml
-│   ├── hardening.yml
-│   └── site.yml
-├── LICENSE
-└── README.md
-```
+On the control machine, install Ansible with the `ansible.builtin.deb822_repository`
+module, an SSH client, and direnv with its shell hook enabled. The server needs
+Python 3 and a non-root account with sudo privileges and your public key installed.
 
-## Prerequisites
-
-- Ansible
-- direnv
-- SSH client
-- Ubuntu Server
-- SSH key pair
-- Remote user with sudo privileges
-
-## Configuration
-
-Create a `.env` file in the project root:
+Create a local `.env` file (ignored by Git). Replace the example values and set
+`DEV_PORT` to the server's **current** SSH port.
 
 ```dotenv
-DEV_HOST_IP=your-server-ip
-DEV_SSH_USER=your-username
-DEV_SSH_KEY=/path/to/private/key
-DEV_SSH_PORT=
+DEV_HOST_IP=192.0.2.10
+DEV_SSH_USER=deploy
+DEV_SSH_KEY=/home/me/.ssh/id_ed25519
+DEV_PORT=22
 ```
 
-Allow direnv to load the environment variables:
+Run `direnv allow` to load the file through [.envrc](.envrc). If the key has a
+passphrase, load it with `ssh-add "$DEV_SSH_KEY"`.
+
+Ansible checks SSH host keys. Verify the host fingerprint on first connection
+and confirm that key-based login works before applying hardening.
 
 ```bash
-direnv allow
+ssh -o PasswordAuthentication=no -o KbdInteractiveAuthentication=no \
+  -i "$DEV_SSH_KEY" -p "$DEV_PORT" "$DEV_SSH_USER@$DEV_HOST_IP"
 ```
 
-If your SSH private key is passphrase-protected, load it into your SSH agent:
+Keep that session open. In another local terminal in the repository, check the
+target, connectivity, and playbook syntax.
 
 ```bash
-ssh-add "$DEV_SSH_KEY"
+ansible-inventory --graph
+ansible dev -m ping
+ansible-playbook playbooks/provision.yml --syntax-check
 ```
 
-## Usage
+## First run
 
-### Test Connectivity
+[provision.yml](playbooks/provision.yml) runs these plays in order. Each targets
+all hosts in the selected inventory and uses sudo. Omit `-K` for passwordless sudo.
+
+| Playbook | Changes |
+| --- | --- |
+| [prepare.yml](playbooks/prepare.yml) | Installs common tools, CA certificates, python3-debian, Certbot, and its NGINX plugin. |
+| [hardening.yml](playbooks/hardening.yml) | Installs and validates an SSH configuration drop-in, reloads SSH on change, and purges packages listed in `hardening_unwanted_pkgs`. |
+| [docker.yml](playbooks/docker.yml) | Adds Docker's APT repository, installs Docker Engine, containerd, Buildx, and Compose, enables and starts Docker, and adds the SSH user to the docker group. |
+| [nginx.yml](playbooks/nginx.yml) | Adds the nginx.org APT repository and installs NGINX. Site configuration and certificate issuance are separate steps. |
+
+**Before hardening**, allow TCP port 2222 through any applicable firewalls.
+Review the [SSH settings](playbooks/files/sshd-hardening.conf) and
+[package removal list](inventories/development/group_vars/all.yml).
+The SSH drop-in sets port 2222 and disables root login, password authentication,
+and forwarding.
+
+Run the first two plays separately so you can update the connection port before
+Ansible reconnects.
+
+```bash
+ansible-playbook playbooks/prepare.yml -K
+ansible-playbook playbooks/hardening.yml -K
+```
+
+Set `DEV_PORT=2222` in `.env` and run `direnv reload`. Repeat the SSH command
+above in a new terminal and verify the host fingerprint for the new port.
+Keep the original session open until the new login succeeds. Then continue locally.
 
 ```bash
 ansible dev -m ping
-```
-
-### Validate Playbook Syntax
-
-```bash
-ansible-playbook playbooks/docker.yml --syntax-check
-```
-
-### Install Docker and Docker Compose
-
-```bash
 ansible-playbook playbooks/docker.yml -K
+ansible-playbook playbooks/nginx.yml -K
 ```
 
-### Verify Installation
+## Subsequent runs
 
-On the managed server:
+Once SSH is reachable on port 2222 and `DEV_PORT` matches, run all four plays together.
 
 ```bash
-docker --version
-docker compose version
+ansible-playbook playbooks/provision.yml -K
 ```
 
-## Project Goals
+Log in to the server again to pick up Docker group membership, then verify the installation.
 
-The goal of this project is to build a reproducible, secure, and maintainable self-hosted infrastructure while developing practical experience with Ansible, Linux system administration, containerization, and infrastructure as code.
+```bash
+docker version
+docker compose version
+nginx -v
+```
+
+## Production status
+
+The [production inventory](inventories/production/host.yml) is empty.
+Before provisioning production, define the hosts and connection settings and
+rename `hardening_unwanted_packages` in the [production variables](inventories/production/group_vars/all.yml)
+to `hardening_unwanted_pkgs`, which the hardening play expects.
+Select production explicitly with `-i inventories/production/host.yml`.
 
 ## License
 
-See the [LICENSE](LICENSE) file for details.# infra-anisble
+See the [GNU General Public License v3](LICENSE).
